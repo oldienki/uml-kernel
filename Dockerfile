@@ -17,8 +17,8 @@
 # -----------------------------------------------------------------------------
 FROM debian:bookworm AS kernel
 
-ARG KERNEL_VERSION=6.6.58
-ARG KERNEL_SHA256=e7df81e588d70fab5ec3ec3bb04ac53d51f0860fc3b1ec45e0a4167a026899db
+ARG KERNEL_VERSION=6.6.141
+ARG KERNEL_SHA256=3bc2652eb62ab90a90a8b0aa156b91d276f92eb84702971df62fe1a3f1eb7fe1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential \
@@ -52,9 +52,10 @@ RUN make -C linux ARCH=um defconfig \
     && cd linux \
     && ./scripts/kconfig/merge_config.sh -m .config /build/kernel.config \
     && make ARCH=um olddefconfig \
-    && make ARCH=um -j"$(nproc)" linux \
+    && make ARCH=um -j"$(nproc)" linux modules \
     && cp linux /build/uml-linux \
     && cp System.map /build/System.map \
+    && make ARCH=um modules_install INSTALL_MOD_PATH=/build/modroot \
     && /build/uml-linux --version || true
 
 # Hard-fail the image build if a required option regressed out of the
@@ -80,3 +81,6 @@ FROM scratch AS kernel-dist
 LABEL org.opencontainers.image.source=https://github.com/oldienki/uml-kernel
 COPY --from=kernel /build/uml-linux /uml/linux
 COPY --from=kernel /build/System.map /uml/System.map
+# UML-compiled modules — consumers install them into the rootfs at
+# /lib/modules/<kver> so OpenWrt's kmodloader has a matching set.
+COPY --from=kernel /build/modroot/lib/modules /uml/modules
